@@ -966,10 +966,10 @@ class Ke extends HTMLElement {
       left: `${t}px`,
       top: `${e}px`,
       transform: "translate(-50%, -50%) scale(1)"
-    }), this.ripple.disabled = !1, this.ripple.startPress(), this.ripple.unbounded = !0;
+    }), this.ripple.disabled = !1, this.ripple?.startPress?.(), this.ripple.unbounded = !0;
   }
   _stopAnimation() {
-    this.ripple.endPress(), this.ripple.disabled = !0, Object.assign(this.style, {
+    this.ripple?.endPress?.(), this.ripple.disabled = !0, Object.assign(this.style, {
       left: null,
       top: null,
       transform: "translate(-50%, -50%) scale(0)"

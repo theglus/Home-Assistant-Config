@@ -82,7 +82,7 @@ lovelace:
       type: module
     # Paper Button Rows
     # https://github.com/jcwillox/lovelace-paper-buttons-row
-    - url: /local/community/lovelace-paper-buttons-row/paper-buttons-row.js
+    - url: /local/community/lovelace-paper-buttons-row/paper-buttons-row.js?v=2.3.1-patched
       type: module
     # Sidebar Card
     # https://github.com/DBuit/sidebar-card
