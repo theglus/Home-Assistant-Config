@@ -16,10 +16,6 @@ condition:
   - condition: state
     entity_id: media_player.dennis
     state: STEAM
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 1
     attribute: source
 action:
   - type: turn_off

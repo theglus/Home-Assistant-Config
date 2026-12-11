@@ -23,10 +23,6 @@ condition:
           - condition: state
             entity_id: sensor.dryer
             attribute: temp_control
-            for:
-              hours: 0
-              minutes: 0
-              seconds: 5
             state: Low
       - condition: not
         conditions:
@@ -34,10 +30,6 @@ condition:
             entity_id: sensor.dryer
             state: Ultra Low
             attribute: temp_control
-            for:
-              hours: 0
-              minutes: 0
-              seconds: 5
 action:
   - choose:
       - conditions:
@@ -45,10 +37,6 @@ action:
             entity_id: sensor.dryer
             state: Medium
             attribute: temp_control
-            for:
-              hours: 0
-              minutes: 0
-              seconds: 5
         sequence:
           - service: notify.smartphones
             data:
@@ -59,10 +47,6 @@ action:
             entity_id: sensor.dryer
             state: Mid High
             attribute: temp_control
-            for:
-              hours: 0
-              minutes: 0
-              seconds: 5
         sequence:
           - service: notify.smartphones
             data:
@@ -73,10 +57,6 @@ action:
             entity_id: sensor.dryer
             state: High
             attribute: temp_control
-            for:
-              hours: 0
-              minutes: 0
-              seconds: 5
         sequence:
           - service: notify.smartphones
             data:
