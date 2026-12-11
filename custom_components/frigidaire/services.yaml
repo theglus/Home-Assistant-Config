@@ -1,14 +1,16 @@
 set_fan_mode:
-  name: Set fan mode
-  description: Set fan operation for frigidaire appliance.
   target:
     entity:
       integration: frigidaire
+      domain: humidifier
   fields:
     fan_mode:
-      name: Fan mode
-      description: New value of fan mode.
       required: true
       example: "low"
       selector:
-        text:
+        select:
+          options:
+            - "low"
+            - "medium"
+            - "high"
+          translation_key: fan_mode

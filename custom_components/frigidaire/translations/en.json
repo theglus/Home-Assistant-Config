@@ -1,24 +1,54 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Device is already configured"
+            "already_configured": "This Frigidaire account is already set up.",
+            "reauth_successful": "Re-authentication was successful",
+            "wrong_account": "These credentials belong to a different Frigidaire account than this entry."
         },
         "error": {
             "cannot_connect": "Failed to connect",
+            "credentials_in_use": "Another entry is using these tokens, and checking them here would use up its refresh token. Generate new tokens on the Electrolux developer portal.",
             "invalid_auth": "Invalid authentication",
             "no_appliances": "No Frigidaire appliances found on this account.",
             "unknown": "Unexpected error"
         },
         "step": {
             "user": {
+                "title": "Sign in to Frigidaire",
+                "description": "Choose how you sign in to the Frigidaire app. Use an API key if you sign in with Google or Apple. To change the method later, delete the entry and add it again.",
+                "menu_options": {
+                    "password": "Email and password",
+                    "api_key": "API key, required for Google or Apple sign-in"
+                }
+            },
+            "password": {
+                "title": "Email and password",
                 "data": {
                     "password": "Password",
-                    "username": "Username"
+                    "username": "Email"
+                },
+                "data_description": {
+                    "username": "The email you sign in to the Frigidaire app with.",
+                    "password": "Your Frigidaire app password."
+                }
+            },
+            "api_key": {
+                "title": "API key",
+                "description": "On the [Electrolux developer portal]({portal_url}), sign in with your Frigidaire account (Google and Apple sign-in work too) and create an API key. Copy the API key, access token and refresh token.\n\nHome Assistant replaces the refresh token as it uses it, so do not use these tokens anywhere else.",
+                "data": {
+                    "api_key": "API key",
+                    "access_token": "Access token",
+                    "refresh_token": "Refresh token"
+                },
+                "data_description": {
+                    "api_key": "Shown on the developer portal dashboard.",
+                    "access_token": "Shown with the API key.",
+                    "refresh_token": "Shown with the API key. It works only once."
                 }
             },
             "device": {
                 "title": "Extra Controls — {device_name}",
-                "description": "Select which entities to expose for {device_name}. Only enable options your device supports — unsupported settings will be silently ignored by the appliance.",
+                "description": "Choose the extra entities for {device_name}. Turn on only what the appliance supports; it ignores the rest.",
                 "data": {
                     "clean_air_mode": "Ionizer (Clean Air Mode)",
                     "display_light": "Display Light",
@@ -26,17 +56,38 @@
                     "check_filter": "Check Filter",
                     "bucket_status": "Bucket Status",
                     "filter_runtime": "Filter runtime",
+                    "heat_supported": "Enable heat mode (confirmed heat-capable device only)",
                     "compressor": "Enable compressor estimate",
                     "cool_hysteresis": "Cooling hysteresis (degrees)",
                     "compressor_off_delay": "Compressor off delay (seconds)"
                 },
                 "data_description": {
-                    "check_filter": "Problem sensor that turns on when the filter state is CLEAN, CHANGE, or BUY. Use it to trigger filter-maintenance notifications.",
-                    "bucket_status": "Shows Full when the water bucket needs emptying and Empty otherwise. Dehumidifiers only — models that report no bucket signal show as unavailable.",
-                    "filter_runtime": "Cumulative air-filter runtime reported by the appliance in native seconds. Home Assistant converts it to the configured display unit.",
-                    "compressor": "Opt-in temperature-based estimate, not device telemetry. Adds a Compressor Estimate diagnostic sensor and refines hvac_action while enabled on appliances that do not report modeState.",
-                    "cool_hysteresis": "Temperature deadband around the setpoint used by the estimate. Zero disables the deadband.",
-                    "compressor_off_delay": "How long the room must remain below the lower deadband boundary before the estimate changes to idle."
+                    "clean_air_mode": "Adds an ionizer switch. Only for appliances that have one.",
+                    "display_light": "Adds a switch for the display light.",
+                    "ui_lock": "Adds a switch that locks the appliance's buttons.",
+                    "check_filter": "Adds a problem sensor that turns on when the filter needs cleaning or replacing.",
+                    "bucket_status": "Adds a sensor that shows Full when the water bucket needs emptying. Dehumidifiers only.",
+                    "filter_runtime": "Adds a sensor for how long the air filter has run.",
+                    "heat_supported": "Adds Heat to the modes. Home Assistant does not detect heating, so turn this on only if the appliance can heat.",
+                    "compressor": "Adds a sensor that estimates from temperatures whether the compressor runs, for appliances that do not report it. Also used for the current action.",
+                    "cool_hysteresis": "Degrees around the target temperature the estimate ignores. 0 turns this off.",
+                    "compressor_off_delay": "How long the room must stay below the target before the estimate shows idle."
+                }
+            },
+            "reauth_confirm": {
+                "title": "Re-authenticate Frigidaire",
+                "description": "Frigidaire no longer accepts the saved sign-in details for {username}. Enter the password, or for an API key entry, new values from the Electrolux developer portal.\n\nThe sign-in method cannot be changed here. To switch between email and password and an API key, delete this entry and add it again.",
+                "data": {
+                    "password": "Password",
+                    "api_key": "API key",
+                    "access_token": "Access token",
+                    "refresh_token": "Refresh token"
+                },
+                "data_description": {
+                    "password": "Your current Frigidaire app password.",
+                    "api_key": "A new API key from the developer portal.",
+                    "access_token": "Shown with the API key.",
+                    "refresh_token": "Shown with the API key. It works only once."
                 }
             }
         }
@@ -45,7 +96,7 @@
         "step": {
             "device": {
                 "title": "Extra Controls — {device_name}",
-                "description": "Select which entities to expose for {device_name}. Only enable options your device supports — unsupported settings will be silently ignored by the appliance.",
+                "description": "Choose the extra entities for {device_name}. Turn on only what the appliance supports; it ignores the rest.",
                 "data": {
                     "clean_air_mode": "Ionizer (Clean Air Mode)",
                     "display_light": "Display Light",
@@ -53,17 +104,22 @@
                     "check_filter": "Check Filter",
                     "bucket_status": "Bucket Status",
                     "filter_runtime": "Filter runtime",
+                    "heat_supported": "Enable heat mode (confirmed heat-capable device only)",
                     "compressor": "Enable compressor estimate",
                     "cool_hysteresis": "Cooling hysteresis (degrees)",
                     "compressor_off_delay": "Compressor off delay (seconds)"
                 },
                 "data_description": {
-                    "check_filter": "Problem sensor that turns on when the filter state is CLEAN, CHANGE, or BUY. Use it to trigger filter-maintenance notifications.",
-                    "bucket_status": "Shows Full when the water bucket needs emptying and Empty otherwise. Dehumidifiers only — models that report no bucket signal show as unavailable.",
-                    "filter_runtime": "Cumulative air-filter runtime reported by the appliance in native seconds. Home Assistant converts it to the configured display unit.",
-                    "compressor": "Opt-in temperature-based estimate, not device telemetry. Adds a Compressor Estimate diagnostic sensor and refines hvac_action while enabled on appliances that do not report modeState.",
-                    "cool_hysteresis": "Temperature deadband around the setpoint used by the estimate. Zero disables the deadband.",
-                    "compressor_off_delay": "How long the room must remain below the lower deadband boundary before the estimate changes to idle."
+                    "clean_air_mode": "Adds an ionizer switch. Only for appliances that have one.",
+                    "display_light": "Adds a switch for the display light.",
+                    "ui_lock": "Adds a switch that locks the appliance's buttons.",
+                    "check_filter": "Adds a problem sensor that turns on when the filter needs cleaning or replacing.",
+                    "bucket_status": "Adds a sensor that shows Full when the water bucket needs emptying. Dehumidifiers only.",
+                    "filter_runtime": "Adds a sensor for how long the air filter has run.",
+                    "heat_supported": "Adds Heat to the modes. Home Assistant does not detect heating, so turn this on only if the appliance can heat.",
+                    "compressor": "Adds a sensor that estimates from temperatures whether the compressor runs, for appliances that do not report it. Also used for the current action.",
+                    "cool_hysteresis": "Degrees around the target temperature the estimate ignores. 0 turns this off.",
+                    "compressor_off_delay": "How long the room must stay below the target before the estimate shows idle."
                 }
             }
         }
@@ -72,10 +128,121 @@
     "entity": {
         "binary_sensor": {
             "bucket_status": {
+                "name": "Bucket Status",
                 "state": {
                     "off": "Empty",
                     "on": "Full"
                 }
+            },
+            "check_filter": {
+                "name": "Check Filter"
+            },
+            "compressor": {
+                "name": "Compressor Estimate"
+            },
+            "compressor_state": {
+                "name": "Compressor"
+            },
+            "condensate_pump": {
+                "name": "Condensate Pump"
+            },
+            "connectivity": {
+                "name": "Connectivity"
+            },
+            "hepa_filter": {
+                "name": "HEPA Filter Inserted"
+            }
+        },
+        "number": {
+            "timer_off": {
+                "name": "Off Timer"
+            },
+            "timer_on": {
+                "name": "On Timer"
+            }
+        },
+        "sensor": {
+            "compressor_runtime": {
+                "name": "Compressor Runtime"
+            },
+            "filter_runtime": {
+                "name": "Filter Runtime"
+            },
+            "humidity": {
+                "name": "Humidity"
+            },
+            "pm25": {
+                "name": "PM2.5"
+            },
+            "temperature": {
+                "name": "Temperature"
+            },
+            "total_runtime": {
+                "name": "Total Runtime"
+            },
+            "wifi_signal": {
+                "name": "Wi-Fi Signal"
+            }
+        },
+        "switch": {
+            "clean_air_mode": {
+                "name": "Ionizer"
+            },
+            "display_light": {
+                "name": "Display Light"
+            },
+            "ui_lock": {
+                "name": "Child Lock"
+            }
+        }
+    },
+    "exceptions": {
+        "auth_failed": {
+            "message": "Frigidaire rejected the saved sign-in details: {error}"
+        },
+        "auth_method_unavailable": {
+            "message": "The sign-in method {method} is no longer available. Delete this entry and add it again with an API key."
+        },
+        "command_auth_failed": {
+            "message": "Frigidaire rejected the sign-in details while sending a command to {device_name}. Re-authenticate and try again."
+        },
+        "command_failed": {
+            "message": "The command did not reach {device_name}: {error}"
+        },
+        "command_rejected": {
+            "message": "{device_name} refused the command in its current state."
+        },
+        "communication_error": {
+            "message": "Error communicating with Frigidaire{context}: {error}"
+        },
+        "humidity_rejected": {
+            "message": "{device_name} accepts a target humidity only in Dry or Continuous mode."
+        },
+        "invalid_mode": {
+            "message": "{mode} is not a dehumidifier mode. Use one of: {modes}."
+        },
+        "rate_limited": {
+            "message": "Rate limited by Frigidaire{context}; will retry automatically"
+        }
+    },
+    "services": {
+        "set_fan_mode": {
+            "name": "Set fan mode",
+            "description": "Sets the fan speed of a Frigidaire dehumidifier.",
+            "fields": {
+                "fan_mode": {
+                    "name": "Fan mode",
+                    "description": "The fan speed to set."
+                }
+            }
+        }
+    },
+    "selector": {
+        "fan_mode": {
+            "options": {
+                "low": "Low",
+                "medium": "Medium",
+                "high": "High"
             }
         }
     }

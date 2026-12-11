@@ -1,6 +1,10 @@
 {
   "domain": "frigidaire",
   "name": "Frigidaire",
+  "categories": [
+    "climate.heat_pumps_air_conditioning",
+    "climate.air_purifiers_humidifiers"
+  ],
   "codeowners": [
     "@bm1549"
   ],
@@ -10,7 +14,7 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/bm1549/home-assistant-frigidaire/issues",
   "requirements": [
-    "frigidaire==0.18.54"
+    "frigidaire==1.5.3"
   ],
-  "version": "0.1.50"
+  "version": "0.4.4"
 }

@@ -2,109 +2,119 @@
 
 from __future__ import annotations
 
-import threading
+import logging
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.typing import ConfigType
 
 import frigidaire
 
-from .auth_store import load_auth, per_entry_auth_path, resolve_initial_auth_path, save_auth
+from .auth import METHODS
 from .const import DOMAIN, PLATFORMS
-from .coordinator import FrigidaireAccountCoordinator, FrigidaireApplianceCoordinator, _error_context
+from .coordinator import FrigidaireConfigEntry, FrigidaireCoordinator, translated_error
+from .services import async_setup_services
 
-# Guards writes to an entry's auth file: the client may re-authenticate from
-# multiple entity worker threads, so its persist callback can fire concurrently.
-_AUTH_WRITE_LOCK = threading.Lock()
+_LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# Entries from before minor version 2 carry no auth_method; they all signed in with a password.
+LEGACY_AUTH_METHOD = "password"
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up frigidaire from a config entry."""
-    hass.data.setdefault(DOMAIN, {})
-
-    def setup(username: str, password: str) -> tuple[frigidaire.Frigidaire, list[frigidaire.Appliance]]:
-        # Each entry persists to its own file so multiple accounts don't clobber
-        # each other's session keys (which would force re-auth and trip cas_3403).
-        auth_path: str = per_entry_auth_path(hass.config.path(), entry.entry_id)
-
-        def persist_session_key(session_key: str, regional_base_url: str | None) -> None:
-            # Called whenever the client mints a new session key, including on
-            # runtime re-authentication. Persisting it means a still-valid token
-            # survives restarts instead of being abandoned — abandoned sessions
-            # linger server-side and trip Frigidaire's active-session cap (cas_3403).
-            with _AUTH_WRITE_LOCK:
-                save_auth(auth_path, session_key, regional_base_url)
-
-        try:
-            # Fall back to the legacy shared file on first run so an existing
-            # cached key is migrated instead of forcing a re-auth.
-            session_key, regional_base_url = load_auth(resolve_initial_auth_path(hass.config.path(), entry.entry_id))
-            client = frigidaire.Frigidaire(
-                username=username,
-                password=password,
-                timeout=60,
-                session_key=session_key,
-                regional_base_url=regional_base_url,
-                on_session_key_update=persist_session_key,
-            )
-            persist_session_key(client.session_key, client.regional_base_url)
-
-            # Fetch the appliance list once and share it across every platform
-            # (climate, humidifier, number, switch) instead of each calling the
-            # API separately.
-            appliances = client.get_appliances()
-            return client, appliances
-        except ConnectionError as err:
-            raise ConfigEntryNotReady("Cannot connect to Frigidaire") from err
-        except frigidaire.FrigidaireException as err:
-            # Handle frigidaire's active-session cap (cas_3403) gracefully. Raise
-            # ConfigEntryNotReady so HA retries setup automatically rather than
-            # aborting. The library redacts response bodies from the message, so the
-            # platform error code is only available structurally on the exception.
-            if getattr(err, "error_code", None) == "cas_3403":
-                raise ConfigEntryNotReady("Rate limited by Frigidaire. Will retry automatically.") from err
-            raise ConfigEntryNotReady(f"Frigidaire error during setup{_error_context(err)}: {err}") from err
-
-    client, appliances = await hass.async_add_executor_job(setup, entry.data["username"], entry.data["password"])
-
-    # One request per poll cycle for the whole account: the account coordinator is the
-    # only thing that polls, and it pushes each appliance's record to that appliance's
-    # coordinator. Registering the listener is what schedules the polling; the first
-    # refresh primes every appliance coordinator before the platforms are set up.
-    account = FrigidaireAccountCoordinator(hass, client)
-    coordinators: dict[str, FrigidaireApplianceCoordinator] = {
-        appliance.appliance_id: FrigidaireApplianceCoordinator(
-            hass, client, appliance, account, entry.options.get(appliance.appliance_id, {})
-        )
-        for appliance in appliances
-    }
-    entry.async_on_unload(account.async_add_listener(account.push_to_appliances))
-    await account.async_refresh()
-
-    hass.data[DOMAIN][entry.entry_id] = {
-        "client": client,
-        "appliances": appliances,
-        "coordinators": coordinators,
-        "account": account,
-    }
-
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
-
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the integration's actions, which exist whether or not an entry is loaded."""
+    async_setup_services(hass)
     return True
 
 
-async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload the entry when options change so switch selection takes effect."""
-    await hass.config_entries.async_reload(entry.entry_id)
+async def async_setup_entry(hass: HomeAssistant, entry: FrigidaireConfigEntry) -> bool:
+    """Set up frigidaire from a config entry."""
+    method = entry.data.get("auth_method")
+    if not isinstance(method, str) or (module := METHODS.get(method)) is None:
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="auth_method_unavailable",
+            translation_placeholders={"method": repr(method)},
+        )
+
+    client: frigidaire.AsyncFrigidaire | None = None
+    try:
+        client = frigidaire.AsyncFrigidaire(module.create_backend(hass, entry))
+        await client.connect()
+    except frigidaire.AuthenticationError as err:
+        if client is not None:
+            await client.close()
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="auth_failed", translation_placeholders={"error": str(err)}
+        ) from err
+    except frigidaire.FrigidaireException as err:
+        if client is not None:
+            await client.close()
+        raise translated_error(ConfigEntryNotReady, err, module.RATE_LIMIT_ERRORS) from err
+
+    coordinator = FrigidaireCoordinator(hass, entry, client, module)
+    try:
+        # A failed first fetch raises ConfigEntryNotReady carrying the coordinator's translated message.
+        await coordinator.async_config_entry_first_refresh()
+    except Exception:
+        await client.close()
+        raise
+    entry.runtime_data = coordinator
+    entry.async_on_unload(client.close)
+    if client.supports_live_updates:
+        coordinator.async_start_live_updates()
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: FrigidaireConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id)
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
-    return unload_ok
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: FrigidaireConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+    """Let the user delete an appliance's device once it is no longer on the account.
+
+    Devices are never removed automatically: a fetch can skip an appliance the backend could not
+    read this time, and it comes back on a later one. An appliance in the latest fetch keeps its
+    device; one that returns after its device was deleted gets new entities.
+    """
+    appliance_ids = {identifier for domain, identifier in device_entry.identifiers if domain == DOMAIN}
+    if (coordinator := getattr(entry, "runtime_data", None)) is None:
+        # Not loaded, so there is no fetch to check against; a device still on the account is
+        # created again the next time the entry loads.
+        return True
+    if appliance_ids & set(coordinator.data or {}):
+        return False
+    for appliance_id in appliance_ids:
+        coordinator.async_forget_appliance(appliance_id)
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: FrigidaireConfigEntry) -> bool:
+    """Bring an entry's data up to the current version.
+
+    Minor version 2 records the sign-in method. Entities, options, the unique id and session
+    files are untouched.
+    """
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, "auth_method": LEGACY_AUTH_METHOD}, minor_version=2
+        )
+        _LOGGER.debug("Migrated entry %s to minor version 2", entry.entry_id)
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: FrigidaireConfigEntry) -> None:
+    """Clean up what the entry's sign-in method left behind, such as a session file."""
+    if (module := METHODS.get(entry.data.get("auth_method", LEGACY_AUTH_METHOD))) is not None:
+        await module.async_remove(hass, entry)

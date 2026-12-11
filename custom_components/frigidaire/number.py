@@ -1,117 +1,76 @@
-"""Number entities for Frigidaire AC timers (ON/OFF)."""
+"""Number entities for the air conditioner ON/OFF timers."""
 
 from __future__ import annotations
 
-import time
-
 from homeassistant.components.number import NumberDeviceClass, NumberEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-import frigidaire
+from frigidaire import Appliance, ApplianceState, Destination
 
-from .const import DOMAIN
-from .coordinator import FrigidaireApplianceCoordinator
-from .helpers import suggest_area
+from .coordinator import FrigidaireConfigEntry, FrigidaireCoordinator
+from .entity import FrigidaireEntity, async_add_appliance_entities
 
+PARALLEL_UPDATES = 0  # see humidifier.py
 
-def _normalize(value):
-    if isinstance(value, str):
-        return value.upper()
-    return value
-
-
-STEP_SECONDS = 1800  # 30 minutes
+STEP_SECONDS = 1800  # the appliance snaps timers to 30 minutes
 MAX_SECONDS = 86400  # 24 hours
-OPTIMISTIC_WINDOW = 5  # seconds to hold optimistic state after a command
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    """Set up Frigidaire timer number entities."""
-    coordinators: dict[str, FrigidaireApplianceCoordinator] = hass.data[DOMAIN][entry.entry_id]["coordinators"]
-    appliances: list[frigidaire.Appliance] = hass.data[DOMAIN][entry.entry_id]["appliances"]
+async def async_setup_entry(
+    hass: HomeAssistant, entry: FrigidaireConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Timers for every air conditioner, and for any other appliance that reports them."""
 
-    entities = [
-        FrigidaireTimerNumber(coordinators[appliance.appliance_id], timer_type, suggest_area(hass, appliance.nickname))
-        for appliance in appliances
-        if appliance.destination == frigidaire.Destination.AIR_CONDITIONER
-        for timer_type in ("on", "off")
-    ]
+    def build(appliance: Appliance) -> list[FrigidaireTimerNumber]:
+        has_timers = appliance.start_time is not None or appliance.stop_time is not None
+        if appliance.destination is not Destination.AIR_CONDITIONER and not has_timers:
+            return []
+        return [FrigidaireTimerNumber(entry.runtime_data, appliance, timer_type) for timer_type in ("on", "off")]
 
-    async_add_entities(entities)
+    async_add_appliance_entities(entry.runtime_data, async_add_entities, build)
 
 
-class FrigidaireTimerNumber(CoordinatorEntity[FrigidaireApplianceCoordinator], NumberEntity):
-    """AC ON or OFF timer, expressed in seconds with 30-minute steps."""
+class FrigidaireTimerNumber(FrigidaireEntity, NumberEntity):
+    """AC ON or OFF timer, in seconds with 30-minute steps."""
 
-    def __init__(
-        self,
-        coordinator: FrigidaireApplianceCoordinator,
-        timer_type: str,
-        suggested_area: str | None = None,
-    ) -> None:
-        super().__init__(coordinator)
-        self._client = coordinator.client
-        self._appliance = coordinator.appliance
-        self._timer_type = timer_type  # "on" or "off"
-        self._optimistic_until: float = 0
-        self._optimistic_value: float | None = None
+    _attr_device_class = NumberDeviceClass.DURATION
+    _attr_native_max_value = MAX_SECONDS
+    _attr_native_min_value = 0
+    _attr_native_step = STEP_SECONDS
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
 
-        suffix = "On Timer" if timer_type == "on" else "Off Timer"
-        self._attr_unique_id = f"{self._appliance.appliance_id}_timer_{timer_type}"
-        self._attr_name = suffix
-        self._attr_native_min_value = 0
-        self._attr_native_max_value = MAX_SECONDS
-        self._attr_native_step = STEP_SECONDS
-        self._attr_native_unit_of_measurement = UnitOfTime.SECONDS
-        self._attr_device_class = NumberDeviceClass.DURATION
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self._appliance.appliance_id)},
-            name=self._appliance.nickname,
-            manufacturer="Frigidaire",
-            suggested_area=suggested_area,
+    def __init__(self, coordinator: FrigidaireCoordinator, appliance: Appliance, timer_type: str) -> None:
+        super().__init__(
+            coordinator,
+            appliance,
+            unique_id=f"{appliance.appliance_id}_timer_{timer_type}",
+            translation_key=f"timer_{timer_type}",
         )
-
-    @property
-    def _details(self) -> dict:
-        return self.coordinator.data or {}
+        self._is_on_timer = timer_type == "on"
 
     @property
     def native_value(self) -> float:
-        if time.monotonic() < self._optimistic_until:
-            return self._optimistic_value or 0
-        appliance_state = _normalize(self._details.get(frigidaire.Detail.APPLIANCE_STATE))
-        if self._timer_type == "on":
-            active = appliance_state in (frigidaire.ApplianceState.OFF, frigidaire.ApplianceState.DELAYED_START)
-            detail_key = frigidaire.Detail.START_TIME
+        if (value := self._optimistic.values.get("value")) is not None:
+            return value
+        appliance = self.appliance
+        if self._is_on_timer:
+            # A start timer only means something while the unit is off or counting down.
+            active = appliance.state in (ApplianceState.OFF, ApplianceState.DELAYED_START)
+            seconds = appliance.start_time
         else:
-            active = appliance_state == frigidaire.ApplianceState.RUNNING
-            detail_key = frigidaire.Detail.STOP_TIME
-        if not active:
+            active = appliance.state is ApplianceState.RUNNING
+            seconds = appliance.stop_time
+        if not active or seconds is None:
             return 0
-        raw = self._details.get(detail_key) or 0
-        return max(0, round(raw / STEP_SECONDS) * STEP_SECONDS)
+        return round(seconds / STEP_SECONDS) * STEP_SECONDS
 
-    def set_native_value(self, value: float) -> None:
+    async def async_set_native_value(self, value: float) -> None:
         seconds = int(round(value / STEP_SECONDS) * STEP_SECONDS)
         seconds = max(0, min(MAX_SECONDS, seconds))
-        action = (
-            frigidaire.Action.set_start_time(seconds)
-            if self._timer_type == "on"
-            else frigidaire.Action.set_stop_time(seconds)
-        )
-        self._client.execute_action(self._appliance, action)
-        self._optimistic_value = float(seconds)
-        self._optimistic_until = time.monotonic() + OPTIMISTIC_WINDOW
-        self.schedule_update_ha_state(force_refresh=True)
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        """Clear stale optimistic state once the real value has settled."""
-        if time.monotonic() >= self._optimistic_until:
-            self._optimistic_value = None
-        super()._handle_coordinator_update()
+        if self._is_on_timer:
+            command = self.client.set_start_time(self.appliance, seconds)
+        else:
+            command = self.client.set_stop_time(self.appliance, seconds)
+        await self.async_command(command, value=float(seconds))

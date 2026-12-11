@@ -1,0 +1,96 @@
+# Self-assessment against the integration quality scale:
+# https://contributors.home-assistant.io/core/quality-scale/rules/
+# The scale assigns no tier to custom integrations; this records which rules this integration
+# follows. tests/test_quality_scale.py checks the format and the rules a test can check.
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling: done
+  brands: done
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency: done
+  docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions of its own.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers of its own.
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow: done
+  test-coverage: done
+
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery:
+    status: exempt
+    comment: >-
+      Setup is a sign-in to a cloud account, and the appliances have no local API. They do join
+      the Wi-Fi, but no DHCP, mDNS or SSDP signature for them is known, and a match would still
+      only open the sign-in form.
+  discovery-update-info:
+    status: exempt
+    comment: The integration does not use discovery, and talks to the cloud, not to a network address.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices: done
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow:
+    status: exempt
+    comment: >-
+      The only settings are credentials, which the reauthentication flow updates. The sign-in
+      method and the account identify the entry, so changing either needs a new entry.
+  repair-issues:
+    status: exempt
+    comment: >-
+      No problem here needs the user to act outside a flow: rejected credentials start
+      reauthentication, and rate limits and outages recover by themselves. An entry whose sign-in
+      method no longer exists fails setup with a message saying what to do; no release has removed
+      a method yet.
+  stale-devices:
+    status: done
+    comment: >-
+      Devices are not removed automatically, because a fetch can skip an appliance the backend
+      could not read that time. async_remove_config_entry_device lets the user delete a device
+      whose appliance is not in the latest fetch.
+
+  # Platinum
+  async-dependency:
+    status: todo
+    comment: The email-and-password backend of the library runs blocking requests in a worker thread.
+  inject-websession:
+    status: todo
+    comment: The library does not accept a session from Home Assistant yet.
+  strict-typing: done
