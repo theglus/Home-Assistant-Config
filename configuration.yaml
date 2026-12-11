@@ -24,85 +24,85 @@ lovelace:
   resources:
     # Bar Card
     # https://github.com/spacerokk/bar-card
-    - url: /hacsfiles/bar-card/bar-card.js
+    - url: /local/community/bar-card/bar-card.js
       type: module
     # Button Card
     # https://github.com/custom-cards/button-card
-    - url: /hacsfiles/button-card/button-card.js
+    - url: /local/community/button-card/button-card.js
       type: module
     # Card Tools
     # https://github.com/thomasloven/lovelace-card-tools
-    - url: /hacsfiles/lovelace-card-tools/card-tools.js
+    - url: /local/community/lovelace-card-tools/card-tools.js
       type: module
     # Declutter Card
     # https://github.com/custom-cards/decluttering-card
-    - url: /hacsfiles/decluttering-card/decluttering-card.js
+    - url: /local/community/decluttering-card/decluttering-card.js
       type: module
     # Hass Sidebar Swipe
     # https://github.com/breakthestatic/hass-sidebar-swipe
-    - url: /hacsfiles/hass-sidebar-swipe/hass-sidebar-swipe.js
+    - url: /local/community/hass-sidebar-swipe/hass-sidebar-swipe.js
       type: module
     # Home Assistant Swipe Navigation
     # https://github.com/zanna-37/hass-swipe-navigation
-    - url: /hacsfiles/hass-swipe-navigation/swipe-navigation.js
+    - url: /local/community/hass-swipe-navigation/swipe-navigation.js
       type: module
     # Hue Icon
     # https://github.com/arallsopp/hass-hue-icons
-    - url: /hacsfiles/hass-hue-icons/hass-hue-icons.js
+    - url: /local/community/hass-hue-icons/hass-hue-icons.js
       type: module
     # Hui Element
     # https://github.com/thomasloven/lovelace-hui-element
-    - url: /hacsfiles/lovelace-hui-element/hui-element.js
+    - url: /local/community/lovelace-hui-element/hui-element.js
       type: module
     # Kiosk
-    - url: /hacsfiles/kiosk-mode/kiosk-mode.js
+    - url: /local/community/kiosk-mode/kiosk-mode.js
       type: module
     # Layout Card
     # https://github.com/thomasloven/lovelace-layout-card
-    - url: /hacsfiles/lovelace-layout-card/layout-card.js
+    - url: /local/community/lovelace-layout-card/layout-card.js
       type: module
     # Light Popup Card
     # https://github.com/DBuit/light-popup-card
-    - url: /hacsfiles/light-popup-card/light-popup-card.js
+    - url: /local/community/light-popup-card/light-popup-card.js
       type: module
     # Lovelace Xiaomi Vacuum Map card
     # https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card
-    - url: /hacsfiles/lovelace-xiaomi-vacuum-map-card/xiaomi-vacuum-map-card.js
+    - url: /local/community/lovelace-xiaomi-vacuum-map-card/xiaomi-vacuum-map-card.js
       type: module
     # Media Player Popup Card
     # https://github.com/DBuit/media_player-popup-card
-    - url: /hacsfiles/media_player-popup-card/media_player-popup-card.js
+    - url: /local/community/media_player-popup-card/media_player-popup-card.js
       type: module
     # Mini Graph Card
     # https://github.com/kalkih/mini-graph-card
-    - url: /hacsfiles/mini-graph-card/mini-graph-card-bundle.js
+    - url: /local/community/mini-graph-card/mini-graph-card-bundle.js
       type: module
     # More Info Card
-    - url: /hacsfiles/lovelace-more-info-card/more-info-card.js
+    - url: /local/community/lovelace-more-info-card/more-info-card.js
       type: module
     # Paper Button Rows
     # https://github.com/jcwillox/lovelace-paper-buttons-row
-    - url: /hacsfiles/lovelace-paper-buttons-row/paper-buttons-row.js
+    - url: /local/community/lovelace-paper-buttons-row/paper-buttons-row.js
       type: module
     # Sidebar Card
     # https://github.com/DBuit/sidebar-card
-    - url: /hacsfiles/sidebar-card/sidebar-card.js
+    - url: /local/community/sidebar-card/sidebar-card.js
       type: module
     # Slider Entity Row
     # https://github.com/thomasloven/lovelace-slider-entity-row
-    - url: /hacsfiles/lovelace-slider-entity-row/slider-entity-row.js
+    - url: /local/community/lovelace-slider-entity-row/slider-entity-row.js
       type: module
     # Stack in Card
     # https://github.com/custom-cards/stack-in-card
-    - url: /hacsfiles/stack-in-card/stack-in-card.js
+    - url: /local/community/stack-in-card/stack-in-card.js
       type: module
     # State Switch
     # https://github.com/thomasloven/lovelace-state-switch
-    - url: /hacsfiles/lovelace-state-switch/state-switch.js
+    - url: /local/community/lovelace-state-switch/state-switch.js
       type: module
     # Vertical Stack in Card
     # https://github.com/ofekashery/vertical-stack-in-card
-    - url: /hacsfiles/vertical-stack-in-card/vertical-stack-in-card.js
+    - url: /local/community/vertical-stack-in-card/vertical-stack-in-card.js
       type: module
     # Local Fonts
     - url: /local/font.css
