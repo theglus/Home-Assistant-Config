@@ -49,7 +49,9 @@ action:
             alias: Turn off plugs.
           - service: script.leave_vacuum
             data: {}
-          - service: notify.telegram
+          - service: notify.send_message
+            target:
+              entity_id: notify.telegram_bot_jeffrey
             data:
               title: "\U0001F3DD Vacation: Start"
               message:
@@ -80,7 +82,9 @@ action:
             data: {}
             target:
               entity_id: light.group_hallway
-          - service: notify.telegram
+          - service: notify.send_message
+            target:
+              entity_id: notify.telegram_bot_jeffrey
             data:
               title: "\U0001F3E1 Vacation: End"
               message:

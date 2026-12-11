@@ -10,7 +10,9 @@ trigger:
   - platform: homeassistant
     event: start
 action:
-  - service: notify.telegram
+  - service: notify.send_message
+    target:
+      entity_id: notify.telegram_bot_jeffrey
     data:
       message: Home Assistant is ready for business.
       title: "🛎️ Server:"

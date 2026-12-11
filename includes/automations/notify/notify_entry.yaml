@@ -14,7 +14,9 @@ trigger:
     domain: binary_sensor
 condition: []
 action:
-  - service: notify.telegram
+  - service: notify.send_message
+    target:
+      entity_id: notify.telegram_bot_jeffrey
     metadata: {}
     data:
       message: Someone had opened the door!

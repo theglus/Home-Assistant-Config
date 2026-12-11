@@ -38,7 +38,9 @@ action:
             target:
               entity_id: automation.leave_notify
           - alias: Send Telegram notification
-            service: notify.telegram
+            service: notify.send_message
+            target:
+              entity_id: notify.telegram_bot_jeffrey
             metadata: {}
             data:
               message: "\U0001F435 Entry detection enabled. "
@@ -66,7 +68,9 @@ action:
               stop_actions: true
             alias: Disable 'Leave Notify' automation
           - alias: Send Telegram notification
-            service: notify.telegram
+            service: notify.send_message
+            target:
+              entity_id: notify.telegram_bot_jeffrey
             metadata: {}
             data:
               message: "\U0001F649 Entry detection disabled. "

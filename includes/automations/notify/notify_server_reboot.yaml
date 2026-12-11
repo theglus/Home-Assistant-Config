@@ -11,7 +11,9 @@ trigger:
     event: shutdown
 condition: []
 action:
-  - service: notify.telegram
+  - service: notify.send_message
+    target:
+      entity_id: notify.telegram_bot_jeffrey
     data:
       message: I'll be back.
       title: "🛎️ Server:"
