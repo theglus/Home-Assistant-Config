@@ -3,7 +3,8 @@
 from enum import StrEnum
 from typing import Literal
 
-from homeassistant.components import cover, device_tracker
+from homeassistant.components import cover
+from homeassistant.components.device_tracker.const import DOMAIN as DEVICE_TRACKER_DOMAIN
 from homeassistant.components.utility_meter.const import DAILY, MONTHLY, WEEKLY
 from homeassistant.const import (
     STATE_CLOSED,
@@ -16,7 +17,7 @@ from homeassistant.const import (
     EntityCategory,
 )
 
-MIN_HA_VERSION = "2026.4.0"
+MIN_HA_VERSION = "2026.6.0"
 
 BUILT_IN_LIBRARY_DIR = "powercalc_profiles"
 
@@ -52,6 +53,8 @@ ENTRY_GLOBAL_CONFIG_UNIQUE_ID = "powercalc_global_configuration"
 
 PLACEHOLDER_ENTITY_BY_DEVICE_CLASS = "entity_by_device_class:"
 PLACEHOLDER_ENTITY_BY_TRANSLATION_KEY = "entity_by_translation_key:"
+PLACEHOLDER_ENTITY_BY_UNIQUE_ID_SUFFIX = "entity_by_unique_id_suffix:"
+PLACEHOLDER_OPTIONAL_PREFIX = "optional:"
 
 DUMMY_ENTITY_ID = "sensor.dummy"
 
@@ -62,6 +65,8 @@ CONF_ENABLE_ANALYTICS = "enable_analytics"
 CONF_AREA = "area"
 CONF_AUTOSTART = "autostart"
 CONF_AVAILABILITY_ENTITY = "availability_entity"
+CONF_BASE_POWER = "base_power"
+CONF_BATTERY_RATE = "battery_rate"
 CONF_CALCULATION_ENABLED_CONDITION = "calculation_enabled_condition"
 CONF_CALIBRATE = "calibrate"
 CONF_CATEGORY = "category"
@@ -98,6 +103,7 @@ CONF_GROUP_UPDATE_INTERVAL_DEPRECATED = "group_update_interval"
 CONF_FORCE_UPDATE_FREQUENCY_DEPRECATED = "force_update_frequency"
 
 CONF_ENERGY_INTEGRATION_METHOD = "energy_integration_method"
+CONF_ENERGY_PER_PERCENT = "energy_per_percent"
 CONF_ENERGY_PRICE = "energy_price"
 CONF_ENERGY_PRICE_MULTIPLIER = "energy_price_multiplier"
 CONF_ENERGY_PRICE_SENSOR = "energy_price_sensor"
@@ -117,6 +123,7 @@ CONF_FIXED = "fixed"
 CONF_FLOOR = "floor"
 CONF_FORCE_CALCULATE_GROUP_ENERGY = "force_calculate_group_energy"
 CONF_FORCE_ENERGY_SENSOR_CREATION = "force_energy_sensor_creation"
+CONF_FOLLOW_DEVICE_NAME = "follow_device_name"
 CONF_GAMMA_CURVE = "gamma_curve"
 CONF_GROUP = "group"
 CONF_GROUP_ENERGY_ENTITIES = "group_energy_entities"
@@ -152,6 +159,7 @@ CONF_OR = "or"
 CONF_PLAYBOOK = "playbook"
 CONF_PLAYBOOKS = "playbooks"
 CONF_POWER = "power"
+CONF_POWER_CURVE = "power_curve"
 CONF_POWER_FACTOR = "power_factor"
 CONF_POWER_OFF = "power_off"
 CONF_POWER_SENSOR_CATEGORY = "power_sensor_category"
@@ -194,6 +202,7 @@ CONF_PLAYBOOK_ID = "playbook_id"
 CONF_VARIABLES = "variables"
 CONF_VOLTAGE = "voltage"
 CONF_WILDCARD = "wildcard"
+CONF_WINDOW = "window"
 CONF_WLED = "wled"
 
 # Redefine constants from integration component.
@@ -259,6 +268,7 @@ ATTR_INTEGRATION = "integration"
 ATTR_IS_GROUP = "is_group"
 ATTR_STATE = "state"
 ATTR_SOURCE_ENTITY = "source_entity"
+ATTR_SOURCE_GROUP = "source_group"
 ATTR_SOURCE_DOMAIN = "source_domain"
 
 SERVICE_ACTIVATE_PLAYBOOK = "activate_playbook"
@@ -283,7 +293,7 @@ OFF_STATES = {STATE_OFF, STATE_STANDBY, STATE_UNAVAILABLE}
 UNAVAILABLE_STATES = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN})
 OFF_STATES_BY_DOMAIN: dict[str, set[str]] = {
     cover.DOMAIN: {STATE_CLOSED, STATE_OPEN},
-    device_tracker.DOMAIN: {STATE_NOT_HOME},
+    DEVICE_TRACKER_DOMAIN: {STATE_NOT_HOME},
 }
 
 DOCS_URI = "https://docs.powercalc.nl/configuration/global-configuration/"
@@ -293,6 +303,7 @@ class CalculationStrategy(StrEnum):
     """Possible virtual power calculation strategies."""
 
     COMPOSITE = "composite"
+    BATTERY_RATE = "battery_rate"
     LUT = "lut"
     LINEAR = "linear"
     MULTI_SWITCH = "multi_switch"

@@ -1,7 +1,8 @@
 from dataclasses import replace
 import logging
+from typing import cast
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY, ConfigEntry
 from homeassistant.const import CONF_DEVICE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry
@@ -12,37 +13,45 @@ import homeassistant.helpers.entity_registry as er
 from homeassistant.helpers.entity_registry import RegistryEntry
 from homeassistant.helpers.typing import ConfigType
 
-from custom_components.powercalc.common import SourceEntity
+from custom_components.powercalc.common import AnyDeviceEntry, SourceEntity
 from custom_components.powercalc.const import CONF_AREA
 
 _LOGGER = logging.getLogger(__name__)
 
 _HAS_SINGLE_CONFIG_ENTRY = hasattr(DeviceEntry, "config_entry_id")
+_HAS_CHILD_DEVICES = hasattr(device_registry, "ChildDeviceEntry")
 
 
 def is_composite_device_id(hass: HomeAssistant, device_id: str) -> bool:
-    """
-    Return whether a device ID identifies a legacy composite device.
-    Check for availability of async_is_composite_device_id, because this function is only available in HA >=2026.8
-    """
+    """Return whether a device ID identifies a legacy composite device."""
     device_reg = device_registry.async_get(hass)
+    if _HAS_CHILD_DEVICES:
+        return (
+            device_reg.async_get(device_id) is not None
+            and device_reg.async_get(
+                device_id,
+                include_composite_devices=False,
+            )
+            is None
+        )
+
     is_composite = getattr(device_reg, "async_is_composite_device_id", None)
     if not callable(is_composite):
-        return False
-    return bool(is_composite(device_id))
+        return False  # pragma: no cover
+    return bool(is_composite(device_id))  # pragma: no cover
 
 
 def get_non_composite_devices(hass: HomeAssistant) -> list[DeviceEntry]:
     """Return all registered devices which are not legacy composite devices.
 
-    Resolves the registry and the composite device support once, instead of per device like
-    a per-entry `is_composite_device_id` call would.
+    Composite devices are synthesized on lookup and are not included in registry enumeration.
     """
     device_reg = device_registry.async_get(hass)
-    is_composite = getattr(device_reg, "async_is_composite_device_id", None)
-    if not callable(is_composite):
-        return list(device_reg.devices.values())
-    return [device for device in device_reg.devices.values() if not is_composite(device.id)]
+    return (
+        list(device_reg.devices)
+        if _HAS_CHILD_DEVICES
+        else list(cast(dict[str, DeviceEntry], device_reg.devices).values())  # pragma: no cover
+    )
 
 
 def get_related_device_ids(hass: HomeAssistant, device_id: str) -> set[str]:
@@ -51,6 +60,7 @@ def get_related_device_ids(hass: HomeAssistant, device_id: str) -> set[str]:
     Devices are related when they were split off from the same legacy composite device, or when they
     share any identifier or connection. Both happen when a single physical device is provided by more
     than one config entry.
+    Channel and scanner entries also include their physical discovery source.
     `device_id` may be the ID of a registered device, or of a legacy composite device.
     """
     device_reg = device_registry.async_get(hass)
@@ -58,7 +68,7 @@ def get_related_device_ids(hass: HomeAssistant, device_id: str) -> set[str]:
     related.update(device.id for device in _get_composite_split_devices(device_reg, device_id))
 
     device = device_reg.async_get(device_id)
-    if device is None:
+    if not isinstance(device, DeviceEntry):
         return related
 
     sibling_devices = _get_composite_split_devices(device_reg, getattr(device, "composite_device_id", None))
@@ -73,7 +83,71 @@ def get_related_device_ids(hass: HomeAssistant, device_id: str) -> set[str]:
             for linked_device in get_devices(identifiers=device.identifiers, connections=device.connections)
         )
 
+    for related_id in related.copy():
+        related_device = device_reg.async_get(related_id)
+        if isinstance(related_device, DeviceEntry):
+            related.add(resolve_device_discovery_source(hass, related_device).id)
+
     return related
+
+
+def resolve_device_discovery_source(hass: HomeAssistant, device: DeviceEntry) -> DeviceEntry:
+    """Resolve channel and scanner representations to the physical device used for discovery."""
+    visited = {device.id}
+    while (parent := _get_device_discovery_parent(hass, device)) is not None:
+        if parent.id in visited:
+            break
+        visited.add(parent.id)
+        device = parent
+    return device
+
+
+def _get_device_discovery_parent(hass: HomeAssistant, device: DeviceEntry) -> DeviceEntry | None:
+    """Follow explicit scanner ownership or Shelly's channel identifier convention."""
+    for entry_id in get_config_entry_ids(device):
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None:
+            continue
+
+        if (
+            entry.domain == "bluetooth"
+            and entry.source == SOURCE_INTEGRATION_DISCOVERY
+            and (source_device := _get_bluetooth_source_device(hass, entry)) is not None
+        ):
+            return source_device
+
+        if entry.domain == "shelly" and (parent := _get_shelly_channel_parent(hass, device, entry_id)) is not None:
+            return parent
+
+    return None
+
+
+def _get_shelly_channel_parent(hass: HomeAssistant, device: DeviceEntry, entry_id: str) -> DeviceEntry | None:
+    if not device.via_device_id:
+        return None
+    parent = device_registry.async_get(hass).async_get(device.via_device_id)
+    if not isinstance(parent, DeviceEntry) or entry_id not in get_config_entry_ids(parent):
+        return None
+
+    prefixes = tuple(f"{identifier}-" for domain, identifier in parent.identifiers if domain == "shelly")
+    for domain, identifier in device.identifiers:
+        if domain == "shelly" and identifier.startswith(prefixes):
+            return parent
+    return None
+
+
+def _get_bluetooth_source_device(hass: HomeAssistant, entry: ConfigEntry) -> DeviceEntry | None:
+    source_device_id = entry.data.get("source_device_id")
+    if not source_device_id:
+        return None
+    device_reg = device_registry.async_get(hass)
+    source_device = device_reg.async_get(source_device_id)
+    if source_device is None or entry.data.get("source_config_entry_id") not in get_config_entry_ids(source_device):
+        return None
+    # A remote scanner can belong to a structural child device in newer HA versions.
+    if parent_id := getattr(source_device, "parent_device_id", None):
+        source_device = device_reg.async_get(parent_id)
+    return source_device if isinstance(source_device, DeviceEntry) else None
 
 
 def _get_composite_split_devices(
@@ -93,7 +167,7 @@ def _get_composite_split_devices(
     return list(get_split_devices(composite_device_id))
 
 
-def get_config_entry_ids(device: DeviceEntry) -> set[str]:
+def get_config_entry_ids(device: AnyDeviceEntry) -> set[str]:
     """
     Return the config entry IDs a device belongs to.
     HA >=2026.8 splits composite devices, so a device belongs to exactly one config entry and
@@ -111,7 +185,8 @@ def get_first_device_for_config_entry(hass: HomeAssistant, config_entry_id: str)
 
 def get_devices_for_config_entry(hass: HomeAssistant, config_entry_id: str) -> list[DeviceEntry]:
     """Return all non-composite devices belonging to a config entry."""
-    return [device for device in get_non_composite_devices(hass) if config_entry_id in get_config_entry_ids(device)]
+    device_reg = device_registry.async_get(hass)
+    return list(device_registry.async_entries_for_config_entry(device_reg, config_entry_id))
 
 
 def get_related_devices(hass: HomeAssistant, device_id: str) -> list[DeviceEntry]:
@@ -124,6 +199,47 @@ def get_related_devices(hass: HomeAssistant, device_id: str) -> list[DeviceEntry
     for config_entry_id in get_config_entry_ids(device):
         devices.update({related.id: related for related in get_devices_for_config_entry(hass, config_entry_id)})
     return list(devices.values())
+
+
+def get_profile_related_devices(hass: HomeAssistant, device_id: str) -> list[AnyDeviceEntry]:
+    """Return the immediate parent, children, and known docks a profile may reference."""
+    device_reg = device_registry.async_get(hass)
+    device = device_reg.async_get(device_id)
+    if device is None:
+        return []
+
+    related: dict[str, AnyDeviceEntry] = {}
+    if parent_device_id := getattr(device, "parent_device_id", None):
+        parent = device_reg.async_get(parent_device_id)
+        if parent is not None:
+            related[parent.id] = parent
+    if _HAS_CHILD_DEVICES:
+        for child in device_registry.async_entries_for_parent_device(device_reg, device_id):
+            related[child.id] = child
+
+    for dock in _get_roborock_docks(hass, device):
+        related[dock.id] = dock
+
+    related.pop(device_id, None)
+    return list(related.values())
+
+
+def _get_roborock_docks(hass: HomeAssistant, device: AnyDeviceEntry) -> list[AnyDeviceEntry]:
+    """Match Roborock's dock identifier convention within the source's config entries."""
+    dock_identifiers = {
+        (domain, f"{identifier}_dock") for domain, identifier in device.identifiers if domain == "roborock"
+    }
+    if not dock_identifiers:
+        return []
+
+    device_reg = device_registry.async_get(hass)
+    docks: list[AnyDeviceEntry] = []
+    for config_entry_id in get_config_entry_ids(device):
+        candidates: list[AnyDeviceEntry] = list(get_devices_for_config_entry(hass, config_entry_id))
+        if _HAS_CHILD_DEVICES:
+            candidates.extend(device_registry.async_child_entries_for_config_entry(device_reg, config_entry_id))
+        docks.extend(candidate for candidate in candidates if candidate.identifiers & dock_identifiers)
+    return docks
 
 
 def resolve_source_device(
@@ -168,7 +284,7 @@ def get_device_entry(
     sensor_config: ConfigType | None = None,
     source_entity: SourceEntity | None = None,
     config_entry: ConfigEntry | None = None,
-) -> DeviceEntry | None:
+) -> AnyDeviceEntry | None:
     """
     Get device entry for a given powercalc entity configuration.
     Prefer user configured device, when it is not set fallback to the same device as the source entity
@@ -193,7 +309,7 @@ def get_device_entry(
 def bind_entity_to_registry_metadata(
     hass: HomeAssistant,
     entity_id: str | None,
-    device_entry: DeviceEntry | None,
+    device_entry: AnyDeviceEntry | None,
     sensor_config: ConfigType | None,
 ) -> None:
     """Bind a Powercalc entity to configured registry metadata."""
@@ -213,7 +329,7 @@ def bind_entity_to_registry_metadata(
 def bind_entity_to_device(
     entity_reg: er.EntityRegistry,
     entity_entry: RegistryEntry,
-    device_entry: DeviceEntry | None,
+    device_entry: AnyDeviceEntry | None,
 ) -> None:
     """Bind a Powercalc entity to the resolved device."""
     # Home Assistant only consumes entity.device_entry while creating registry

@@ -6,7 +6,6 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 from homeassistant.helpers.selector import NumberSelector, NumberSelectorMode
 from homeassistant.util.unit_conversion import EnergyConverter
-import voluptuous as vol
 
 from custom_components.powercalc.const import (
     CONF_APPLY_TO_ALL,
@@ -34,6 +33,7 @@ from custom_components.powercalc.const import (
     UnitPrefix,
 )
 from custom_components.powercalc.power_profile.power_profile import PowerProfile
+from custom_components.powercalc.validation import vol
 
 SCHEMA_UTILITY_METER_TOGGLE = vol.Schema(
     {
@@ -119,11 +119,11 @@ def _energy_price_units(hass: HomeAssistant, current_entity_id: str | None) -> l
         if not current_state or not is_energy_price_unit(current_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)):
             return None
 
-    units = {
-        unit
-        for state in hass.states.async_all(SENSOR_DOMAIN)
-        if is_energy_price_unit(unit := state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
-    }
+    units: set[str] = set()
+    for state in hass.states.async_all(SENSOR_DOMAIN):
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        if unit is not None and is_energy_price_unit(unit):
+            units.add(unit)
     return sorted(units) or None
 
 
@@ -230,9 +230,13 @@ SCHEMA_UTILITY_METER_OPTIONS = vol.Schema(
 )
 
 
+MANUAL_POWER_OPTION = "/manual_power"  # A directory name cannot contain a slash.
+
+
 async def build_sub_profile_schema(
     profile: PowerProfile,
     selected_sub_profile: str | None,
+    manual_power_label: str | None = None,
 ) -> vol.Schema:
     """Create sub profile schema."""
     sub_profiles = [
@@ -242,6 +246,8 @@ async def build_sub_profile_schema(
         )
         for sub_profile in await profile.get_sub_profiles()
     ]
+    if manual_power_label:
+        sub_profiles.append(selector.SelectOptionDict(value=MANUAL_POWER_OPTION, label=manual_power_label))
     return vol.Schema(
         {
             vol.Required(

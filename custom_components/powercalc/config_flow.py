@@ -25,14 +25,18 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er, selector
 from homeassistant.helpers.schema_config_entry_flow import SchemaFlowError
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
-import voluptuous as vol
+
+from custom_components.powercalc.validation import vol
 
 from .common import SourceEntity, create_source_entity
 from .const import (
+    CONF_CALIBRATE,
     CONF_CREATE_COST_SENSOR,
     CONF_CREATE_UTILITY_METERS,
     CONF_ENERGY_PRICE_SENSOR,
+    CONF_LINEAR,
     CONF_MANUFACTURER,
+    CONF_MAX_POWER,
     CONF_MODE,
     CONF_MODEL,
     CONF_POWER,
@@ -200,18 +204,31 @@ class PowercalcCommonFlow(ABC, ConfigEntryBaseFlow):
                 return await getattr(handler, step_method)(user_input)  # type: ignore[no-any-return]
         raise SchemaFlowError("No handler defined")  # pragma: nocover
 
-    async def validate_strategy_config(self, user_input: dict[str, Any] | None = None) -> None:
+    async def validate_strategy_config(
+        self,
+        user_input: dict[str, Any] | None = None,
+        power_profile: PowerProfile | None = None,
+    ) -> None:
         """Validate the strategy config."""
+        profile = power_profile or self.selected_profile
         strategy_name = CalculationStrategy(
-            self.sensor_config.get(CONF_MODE) or self.selected_profile.calculation_strategy,  # type: ignore
+            self.sensor_config.get(CONF_MODE) or profile.calculation_strategy,  # type: ignore
         )
+        config = user_input or self.sensor_config
+        if profile and profile.allows_manual_power and strategy_name == CalculationStrategy.LINEAR:
+            linear_config = config.get(CONF_LINEAR)
+            if linear_config and not linear_config.get(CONF_CALIBRATE):
+                linear_config.pop(CONF_CALIBRATE, None)
+                if linear_config and CONF_MAX_POWER not in linear_config:
+                    raise SchemaFlowError("linear_mandatory")
+
         factory = PowerCalculatorStrategyFactory(self.hass)
         assert self.source_entity is not None
         try:
             await factory.create(
-                user_input or self.sensor_config,
+                config,
                 strategy_name,
-                self.selected_profile,
+                profile,
                 self.source_entity,
             )
         except StrategyConfigurationError as error:
@@ -220,7 +237,7 @@ class PowercalcCommonFlow(ABC, ConfigEntryBaseFlow):
 
     def create_source_entity_selector(
         self,
-    ) -> selector.EntitySelector:
+    ) -> selector.Selector[selector.EntitySelectorConfig]:
         """Create the entity selector for the source entity."""
         if self.is_library_flow:
             return selector.EntitySelector(
@@ -228,7 +245,9 @@ class PowercalcCommonFlow(ABC, ConfigEntryBaseFlow):
             )
         return selector.EntitySelector()
 
-    def create_device_entity_selector(self, domains: list[str], multiple: bool = False) -> selector.EntitySelector:
+    def create_device_entity_selector(
+        self, domains: list[str], multiple: bool = False
+    ) -> selector.Selector[selector.EntitySelectorConfig]:
         entity_registry = er.async_get(self.hass)
         if self.source_entity and self.source_entity.device_entry:
             entities = [
@@ -280,7 +299,7 @@ class PowercalcCommonFlow(ABC, ConfigEntryBaseFlow):
             return user_input
 
         validated_input = form_step.validate_user_input(user_input)
-        return await validated_input if isawaitable(validated_input) else validated_input  # ty: ignore[invalid-return-type]
+        return await validated_input if isawaitable(validated_input) else validated_input
 
     def _store_form_step_input(
         self,
@@ -680,7 +699,11 @@ class PowercalcOptionsFlow(PowercalcCommonFlow, OptionsFlow):
         current_step: Step = Step(str(self.cur_step["step_id"]))
         is_strategy_step = current_step in STRATEGY_STEP_MAPPING.values()
         if self.strategy and is_strategy_step:
-            if self.selected_profile and self.selected_profile.device_type == DeviceType.SMART_SWITCH:
+            if (
+                self.strategy == CalculationStrategy.FIXED
+                and self.selected_profile
+                and self.selected_profile.device_type == DeviceType.SMART_SWITCH
+            ):
                 self._process_user_input(user_input, SCHEMA_POWER_SMART_SWITCH)
                 user_input = {CONF_POWER: user_input.get(CONF_POWER, 0)}
 
@@ -756,7 +779,7 @@ class PowercalcOptionsFlow(PowercalcCommonFlow, OptionsFlow):
                 {vol.Optional(CONF_STANDBY_POWER): vol.Coerce(float)},
             )
 
-        return schema.extend(  # type: ignore[no-any-return]
+        return schema.extend(
             {
                 **SCHEMA_ENERGY_SENSOR_TOGGLE.schema,
                 **SCHEMA_STANDBY_ENERGY_SENSOR_TOGGLE.schema,
